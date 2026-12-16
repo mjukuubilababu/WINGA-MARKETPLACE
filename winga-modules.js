@@ -9335,7 +9335,18 @@ window.WingaModules.localization = window.WingaModules.localization || {};
       const videoContentType = String(product?.category || "").trim().toLowerCase() === "reels" ? "reel" : "video";
       const videoSlides = videoItems.map((item, videoIndex) => {
         const providerPoster = String(item.posterUrl || item.thumbnailUrl || "").trim();
-        const isPrivateStreamPoster = /(?:cloudflarestream\.com|videodelivery\.net)/i.test(providerPoster);
+        const isPrivateStreamPoster = (() => {
+          try {
+            const posterUrl = new URL(providerPoster);
+            const hostname = posterUrl.hostname.toLowerCase();
+            return posterUrl.protocol === "https:" && (
+              hostname === "cloudflarestream.com" || hostname.endsWith(".cloudflarestream.com")
+              || hostname === "videodelivery.net" || hostname.endsWith(".videodelivery.net")
+            );
+          } catch (_error) {
+            return false;
+          }
+        })();
         const videoPoster = sanitizeImageSource(String(images[0] || (isPrivateStreamPoster ? "" : providerPoster)).trim(), "");
         const posterMarkup = videoPoster
           ? `<img class="feed-video-poster" src="${escapeHtml(videoPoster)}" alt="" loading="eager" decoding="async" draggable="false">`
