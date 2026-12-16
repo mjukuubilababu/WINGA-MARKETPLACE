@@ -14,6 +14,54 @@ export default {
   }
 };
 
+// One Durable Object instance represents one purpose + destination + fixed window.
+// Its storage transaction serializes concurrent increments, unlike KV read-then-write.
+export class AccountRecoveryDestinationRateLimiter {
+  constructor(ctx) {
+    this.ctx = ctx;
+  }
+
+  async fetch(request) {
+    if (request.method !== "POST" || new URL(request.url).pathname !== "/consume") {
+      return json({ ok: false, error: "not_found" }, 404);
+    }
+
+    let input;
+    try {
+      input = await request.json();
+    } catch {
+      return json({ ok: false, error: "invalid_json" }, 400);
+    }
+    const limit = input?.limit;
+    const expiresAt = input?.expiresAt;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100
+      || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()
+      || expiresAt > Date.now() + 3 * RATE_LIMIT_WINDOW_SECONDS * 1000) {
+      return json({ ok: false, error: "invalid_rate_limit_request" }, 400);
+    }
+
+    const result = await this.ctx.storage.transaction(async (txn) => {
+      const now = Date.now();
+      const prior = await txn.get("destination-rate-limit");
+      const current = prior && prior.expiresAt > now ? prior.count : 0;
+      if (!Number.isSafeInteger(current) || current < 0) {
+        throw new Error("RATE_LIMIT_STATE_INVALID");
+      }
+      if (current >= limit) return { allowed: false, count: current, first: false };
+      const count = current + 1;
+      await txn.put("destination-rate-limit", { count, expiresAt });
+      return { allowed: true, count, expiresAt, first: current === 0 };
+    });
+
+    if (result.first) await this.ctx.storage.setAlarm(result.expiresAt);
+    return json({ ok: true, allowed: result.allowed, count: result.count }, result.allowed ? 200 : 429);
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+  }
+}
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") {
@@ -24,6 +72,7 @@ async function handleRequest(request, env) {
       worker: "winga-account-recovery-relay",
       queueEnabled: status.queueEnabled,
       dedupeEnabled: status.dedupeEnabled,
+      rateLimiterEnabled: status.rateLimiterEnabled,
       providerEnabled: status.providerEnabled
     }, status.ready ? 200 : 503);
   }
@@ -195,17 +244,23 @@ function validateRecoveryEvent(event) {
 }
 
 async function consumeDestinationRateLimit(event, env) {
+  if (!env.ACCOUNT_RECOVERY_RATE_LIMITER?.idFromName || !env.ACCOUNT_RECOVERY_RATE_LIMITER?.get) {
+    throw new Error("ACCOUNT_RECOVERY_RATE_LIMITER_UNAVAILABLE");
+  }
   const destinationHash = await sha256Hex(event.destination);
   const bucket = Math.floor(Date.now() / (RATE_LIMIT_WINDOW_SECONDS * 1000));
-  const key = `verification-rate:${event.purpose}:${destinationHash}:${bucket}`;
-  const current = Number(await env.ACCOUNT_RECOVERY_DEDUPE.get(key) || 0);
-  if (current >= MAX_DELIVERY_ATTEMPTS_PER_DESTINATION) {
-    return false;
-  }
-  await env.ACCOUNT_RECOVERY_DEDUPE.put(key, String(current + 1), {
-    expirationTtl: RATE_LIMIT_WINDOW_SECONDS * 2
+  const expiresAt = (bucket + 2) * RATE_LIMIT_WINDOW_SECONDS * 1000;
+  const id = env.ACCOUNT_RECOVERY_RATE_LIMITER.idFromName(`${event.purpose}:${destinationHash}:${bucket}`);
+  const stub = env.ACCOUNT_RECOVERY_RATE_LIMITER.get(id);
+  const response = await stub.fetch("https://account-recovery-rate-limit.internal/consume", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ limit: MAX_DELIVERY_ATTEMPTS_PER_DESTINATION, expiresAt })
   });
-  return true;
+  if (response.status === 429) return false;
+  if (!response.ok) throw new Error("ACCOUNT_RECOVERY_RATE_LIMITER_FAILED");
+  const result = await response.json();
+  return result?.ok === true && result.allowed === true;
 }
 
 async function hasDedupeKey(env, key) {
@@ -224,12 +279,14 @@ async function sha256Hex(value) {
 function getReadiness(env) {
   const queueEnabled = Boolean(env.ACCOUNT_RECOVERY_QUEUE?.send);
   const dedupeEnabled = Boolean(env.ACCOUNT_RECOVERY_DEDUPE?.get && env.ACCOUNT_RECOVERY_DEDUPE?.put);
+  const rateLimiterEnabled = Boolean(env.ACCOUNT_RECOVERY_RATE_LIMITER?.idFromName && env.ACCOUNT_RECOVERY_RATE_LIMITER?.get);
   const providerEnabled = Boolean(env.SMS_PROVIDER_URL && env.SMS_PROVIDER_TOKEN);
   const secretEnabled = String(env.ACCOUNT_RECOVERY_DELIVERY_WEBHOOK_SECRET || "").length >= 32;
   return {
-    ready: queueEnabled && dedupeEnabled && providerEnabled && secretEnabled,
+    ready: queueEnabled && dedupeEnabled && rateLimiterEnabled && providerEnabled && secretEnabled,
     queueEnabled,
     dedupeEnabled,
+    rateLimiterEnabled,
     providerEnabled,
     secretEnabled
   };
