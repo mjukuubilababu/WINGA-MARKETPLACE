@@ -70,3 +70,10 @@ test('unconditional actual scan gate and trigger regressions remain wired into C
   assert.match(workflow, /^          CODEQL_REVIEW_MANIFEST: \.github\/codeql-reviewed-findings\.v1\.json\s*$/m);
   assert.match(workflow, /^        run: node scripts\/check-conversation-codeql\.js\s*$/m);
 });
+
+test('production deployment is blocked unless all four acceptance jobs succeed', () => {
+  const deployment = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'production-deploy.yml'), 'utf8');
+  assert.match(deployment, /const required = \['functional', 'dependencies', 'beam', 'static-analysis'\]/);
+  assert.doesNotMatch(deployment, /CodeQL results do not block deployment/);
+  assert.match(deployment, /Required acceptance job \$\{name\} did not succeed/);
+});
