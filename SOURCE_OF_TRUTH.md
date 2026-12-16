@@ -1,12 +1,8 @@
 # Winga Source Of Truth
 
-The production source of truth for this workspace is:
+The authoritative working copy must be the repository checkout whose Git remote points to the intended Winga repository and whose current branch and commit have been verified before any release operation.
 
-```text
-C:\Users\user\Desktop\Winga-App\.recovered-master
-```
-
-Use this folder for:
+Use the verified checkout for:
 
 - `git status`, `git pull`, `git push`, and commits
 - `npm run build:vercel`
@@ -14,12 +10,12 @@ Use this folder for:
 - `npm run verify:frontend-worker-routing`
 - `npx wrangler deploy`
 
-The parent folder `C:\Users\user\Desktop\Winga-App` contains an older recovered
-snapshot and a broken partial `.git` directory. Do not deploy or commit from the
-parent folder unless it is intentionally rebuilt from `.recovered-master`.
+Do not deploy or commit from an older recovered snapshot, an incomplete checkout, or a directory with an unexpected `.git` state.
 
 Run this check before production work:
 
 ```bash
 npm run verify:source
 ```
+
+Before deployment, confirm the repository, branch, commit SHA, clean working tree, and required acceptance checks. Production credentials must remain in the deployment secret store, not in this document or the repository.
