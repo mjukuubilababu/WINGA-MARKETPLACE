@@ -59,6 +59,7 @@ test('unconditional actual scan gate and trigger regressions remain wired into C
   for (const body of jobs.values()) assert.doesNotMatch(body, /^    needs:/m);
   assert.match(workflow, /^permissions:\r?\n  contents: read\r?\nconcurrency:/m);
   assert.match(security, /^    permissions:\r?\n      contents: read\r?\n      security-events: write\r?\n    steps:/m);
+  assert.match(security, /^    env:\r?\n      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'\r?\n    runs-on:/m);
   assert.deepEqual(security.match(/^        if: .+$/gm)?.map(line => line.trim()),
     ['if: ${{ !cancelled() }}', 'if: always()']);
   assert.match(security, /^      - name: Preserve CodeQL review inputs even when the gate fails\r?\n        if: always\(\)\r?\n        uses: actions\/upload-artifact@v4\r?\n        with:/m);
