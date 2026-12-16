@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Require functional, dependency, and Phoenix acceptance checks
+      - name: Require functional, dependency, BEAM, and CodeQL acceptance checks
         uses: actions/github-script@v8
         with:
           script: |
@@ -34,14 +34,14 @@ jobs:
               filter: 'latest',
               per_page: 100
             });
-            const required = ['functional', 'dependencies', 'beam'];
+            const required = ['functional', 'dependencies', 'beam', 'static-analysis'];
             for (const name of required) {
               const matches = jobs.filter(job => job.name === name);
               if (matches.length !== 1 || matches[0].conclusion !== 'success') {
                 throw new Error(`Required acceptance job ${name} did not succeed.`);
               }
             }
-            core.info('Required acceptance checks passed. CodeQL results do not block deployment.');
+            core.info('All required functional, dependency, BEAM, and CodeQL acceptance checks passed.');
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
