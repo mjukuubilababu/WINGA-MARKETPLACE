@@ -4,10 +4,9 @@ This Worker is an isolated delivery boundary between the Render API and the conf
 
 ## Required Cloudflare resources
 
-Create these once from the source-of-truth repository:
+Run the following commands from a verified checkout of this repository:
 
 ```bash
-cd ~/Desktop/Winga-App/.recovered-master
 npx wrangler queues create winga-account-recovery-events
 npx wrangler queues create winga-account-recovery-events-dlq
 npx wrangler kv namespace create ACCOUNT_RECOVERY_DEDUPE --config wrangler.account-recovery.toml
@@ -35,7 +34,7 @@ Deploy and verify:
 
 ```bash
 npm run deploy:worker:account-recovery
-curl https://winga-account-recovery-relay.<your-subdomain>.workers.dev/health
+curl https://<configured-worker-host>/health
 ```
 
 Healthy output must report `readiness: "ready"`, `queueEnabled: true`, `dedupeEnabled: true`, and `providerEnabled: true`.
@@ -44,7 +43,7 @@ Healthy output must report `readiness: "ready"`, `queueEnabled: true`, `dedupeEn
 
 ```env
 ACCOUNT_RECOVERY_SECRET=<independent-random-secret-at-least-32-characters>
-ACCOUNT_RECOVERY_DELIVERY_WEBHOOK_URL=https://winga-account-recovery-relay.<your-subdomain>.workers.dev/v1/recovery/deliver
+ACCOUNT_RECOVERY_DELIVERY_WEBHOOK_URL=https://<configured-worker-host>/v1/recovery/deliver
 ACCOUNT_RECOVERY_DELIVERY_WEBHOOK_SECRET=<same-value-as-the-Worker-secret>
 ```
 
@@ -59,4 +58,8 @@ The Render and Worker webhook secrets must match. `ACCOUNT_RECOVERY_SECRET` must
 - Duplicate challenge: ingress and consumer dedupe suppress repeat delivery; the provider receives the challenge ID as an idempotency key.
 - Unknown account: Render sends a signed privacy envelope that is acknowledged without sending SMS, keeping the public request path difficult to distinguish by timing.
 
-Do not attach this Worker to `wingamarket.com`. It remains a dedicated `workers.dev` service and does not replace `mkubwa`, the frontend Pages project, intelligence workers, or the session-security relay.
+Do not attach this Worker to `wingamarket.com`. It remains a dedicated service and does not replace the frontend, intelligence workers, or session-security relay.
+
+## Security acceptance notes
+
+The current KV-based destination rate limiter uses a read-then-write counter. Cloudflare KV is eventually consistent, so this counter is not an atomic concurrency limit. Do not treat it as a hard abuse-prevention boundary until it is replaced with an atomic coordination primitive and concurrency-tested. Keep upstream request throttling enabled as defense in depth.
