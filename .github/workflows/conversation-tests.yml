@@ -115,6 +115,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:phoenix-transport
   static-analysis:
+    # This gate requires complete SARIF for the full repository, not PR-diff-only results.
+    env:
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
