@@ -65,6 +65,6 @@ Do not attach this Worker to `wingamarket.com`. It remains a dedicated service a
 
 ## Security acceptance notes
 
-The destination limit is enforced by a per-purpose, per-destination, per-window Durable Object using a storage transaction for atomic increments. KV remains the deduplication store; it is not used as the rate-limit counter. The automated concurrency test verifies the configured cap under simultaneous requests.
+The destination limit is enforced by a per-purpose, per-destination, per-window Durable Object using a storage transaction for atomic increments. KV remains the deduplication store; it is not used as the rate-limit counter. A regression test exercises the configured cap under simultaneous requests; it must pass in CI before this change is accepted.
 
 This source change does not mean the Durable Object is already active in production. The Wrangler migration must be validated and deployed to the intended Cloudflare environment, then the health endpoint must report `rateLimiterEnabled: true`. Keep upstream request throttling enabled as defense in depth.
