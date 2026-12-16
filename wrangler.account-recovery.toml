@@ -15,6 +15,14 @@ APP_NAME = "Winga"
 binding = "ACCOUNT_RECOVERY_DEDUPE"
 id = "a74d2540844e42a485360c80ed1d3057"
 
+[[durable_objects.bindings]]
+name = "ACCOUNT_RECOVERY_RATE_LIMITER"
+class_name = "AccountRecoveryDestinationRateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AccountRecoveryDestinationRateLimiter"]
+
 [[queues.producers]]
 queue = "winga-account-recovery-events"
 binding = "ACCOUNT_RECOVERY_QUEUE"
