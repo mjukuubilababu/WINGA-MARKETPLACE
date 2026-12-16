@@ -1,6 +1,2 @@
 # Route all repository changes to the repository owner for review.
-/* @mjukuubilababu
-/.github/ @mjukuubilababu
-/backend/ @mjukuubilababu
-/cloudflare/ @mjukuubilababu
-/services/ @mjukuubilababu
+* @mjukuubilababu
