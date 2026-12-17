@@ -45,3 +45,61 @@ test('organization store rejects owner role assignment and protects the owner me
   assert.deepEqual(await store.addOrganizationMember({organizationId:'org1',actorUsername:'owner',username:'other',role:'OWNER'}),
     {updated:false,code:'invalid_role'});
 });
+
+
+test('Organizations API creates organizations for authenticated marketplace users and normalizes fields', async () => {
+  const { createOrganizationsApi } = require('../backend/organizations-api');
+  let created;
+  const api=createOrganizationsApi({
+    collectBody:async()=>({legalName:'Willy Trading Ltd',displayName:'Willy Trading',countryCode:'tz',businessEmail:'INFO@example.com'}),
+    sendJson:(res,status,body)=>{res.status=status;res.body=body;},
+    findSession:token=>token==='user-token'?{username:'willy',role:'buyer'}:null,
+    readAuthToken:()=> 'user-token',
+    ensureMarketplaceUser:session=>session?{username:session.username}:null,
+    getPostgresStore:()=>({createOrganization:async input=>{created=input;return {created:true,organization:{id:input.id}};},
+      listOrganizations:async()=>[],getOrganization:async()=>null})
+  });
+  const res={};
+  assert.equal(await api.handle({method:'POST'},res,new URL('https://winga.test/api/organizations')),true);
+  assert.equal(res.status,201);
+  assert.equal(created.createdBy,'willy');
+  assert.equal(created.countryCode,'TZ');
+  assert.equal(created.businessEmail,'info@example.com');
+});
+
+test('Organizations API rejects unauthenticated access before reading request body', async () => {
+  const { createOrganizationsApi } = require('../backend/organizations-api');
+  let bodyReads=0;
+  const api=createOrganizationsApi({collectBody:async()=>{bodyReads++;return {};},sendJson:(res,status,body)=>{res.status=status;res.body=body;},
+    findSession:()=>null,readAuthToken:()=>'',ensureMarketplaceUser:()=>null,getPostgresStore:()=>({})});
+  const res={};
+  await api.handle({method:'GET'},res,new URL('https://winga.test/api/organizations'));
+  assert.equal(res.status,401);
+  assert.equal(bodyReads,0);
+});
+
+test('Organizations API keeps verification review behind platform admin authorization', async () => {
+  const { createOrganizationsApi } = require('../backend/organizations-api');
+  let reviews=0,denials=0;
+  const api=createOrganizationsApi({collectBody:async()=>({status:'APPROVED'}),sendJson:(res,status,body)=>{res.status=status;res.body=body;},
+    findSession:()=>({username:'staff',role:'moderator'}),readAuthToken:()=> 'staff-token',
+    isAdminSession:()=>false,denyJson:async(res,status)=>{denials++;res.status=status;},
+    clientIpForRequest:()=> '127.0.0.1',getPostgresStore:()=>({reviewOrganizationVerification:async()=>{reviews++;return {reviewed:true};}})});
+  const res={};
+  await api.handle({method:'PATCH',url:'/api/admin/organizations/verifications/verification123'},res,
+    new URL('https://winga.test/api/admin/organizations/verifications/verification123'));
+  assert.equal(res.status,403);
+  assert.equal(denials,1);
+  assert.equal(reviews,0);
+});
+
+test('Organizations API rejects unsupported organization and membership fields', async () => {
+  const { createOrganizationsApi } = require('../backend/organizations-api');
+  const api=createOrganizationsApi({collectBody:async()=>({legalName:'X',displayName:'X',unexpected:'field'}),
+    sendJson:(res,status,body)=>{res.status=status;res.body=body;},findSession:()=>({username:'willy'}),
+    readAuthToken:()=> 'token',ensureMarketplaceUser:session=>session,getPostgresStore:()=>({createOrganization:async()=>({created:true})})});
+  const res={};
+  await api.handle({method:'POST'},res,new URL('https://winga.test/api/organizations'));
+  assert.equal(res.status,400);
+  assert.equal(res.body.code,'organization_payload_invalid');
+});
