@@ -22,9 +22,6 @@ function createOrganizationsApi(deps={}) {
     if(!path.startsWith('/api/organizations')&&!path.startsWith('/api/admin/organizations'))return false;
     try{
       const store=getPostgresStore();
-      if(!store?.createOrganization||!store?.listOrganizations||!store?.getOrganization){
-        send(res,503,{code:'organizations_unavailable'});return true;
-      }
       if(path==='/api/admin/organizations/verifications'&&req.method==='GET'){
         if(!await adminFor(req,res))return true;
         if(!store.readOrganizationVerificationQueue){send(res,503,{code:'organizations_unavailable'});return true;}
@@ -46,9 +43,11 @@ function createOrganizationsApi(deps={}) {
 
       const user=await userFor(req,res);if(!user)return true;
       if(path==='/api/organizations'&&req.method==='GET'){
+        if(!store?.listOrganizations){send(res,503,{code:'organizations_unavailable'});return true;}
         send(res,200,await store.listOrganizations(user.username));return true;
       }
       if(path==='/api/organizations'&&req.method==='POST'){
+        if(!store?.createOrganization){send(res,503,{code:'organizations_unavailable'});return true;}
         const payload=await collectBody(req,{maxBytes:8192});
         const allowed=['legalName','displayName','organizationType','countryCode','registrationNumber','businessEmail','businessPhone','websiteUrl'];
         if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.keys(payload).some(k=>!allowed.includes(k))){
@@ -73,7 +72,7 @@ function createOrganizationsApi(deps={}) {
       }
       const acceptMatch=path.match(/^\/api\/organizations\/([A-Za-z0-9_-]{8,100})\/invitations\/accept$/);
       if(acceptMatch&&req.method==='POST'){
-        if(!store.acceptOrganizationInvitation){send(res,503,{code:'organizations_unavailable'});return true;}
+        if(!store?.acceptOrganizationInvitation){send(res,503,{code:'organizations_unavailable'});return true;}
         const payload=await collectBody(req,{maxBytes:512});
         if(payload&&Object.keys(payload).length){send(res,400,{code:'invitation_payload_invalid'});return true;}
         const result=await store.acceptOrganizationInvitation(acceptMatch[1],user.username);
@@ -81,6 +80,7 @@ function createOrganizationsApi(deps={}) {
       }
       const memberMatch=path.match(/^\/api\/organizations\/([A-Za-z0-9_-]{8,100})\/members\/([A-Za-z0-9_.-]{1,80})$/);
       if(memberMatch&&req.method==='PATCH'){
+        if(!store?.setOrganizationMemberStatus){send(res,503,{code:'organizations_unavailable'});return true;}
         const payload=await collectBody(req,{maxBytes:1024});
         if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.keys(payload).join(',')!=='status'
           ||!['ACTIVE','REVOKED'].includes(payload.status)){
@@ -92,6 +92,7 @@ function createOrganizationsApi(deps={}) {
       }
       const membersMatch=path.match(/^\/api\/organizations\/([A-Za-z0-9_-]{8,100})\/members$/);
       if(membersMatch&&req.method==='POST'){
+        if(!store?.addOrganizationMember){send(res,503,{code:'organizations_unavailable'});return true;}
         const payload=await collectBody(req,{maxBytes:2048});
         if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.keys(payload).some(k=>!['username','role'].includes(k))){
           send(res,400,{code:'membership_payload_invalid'});return true;
@@ -105,6 +106,7 @@ function createOrganizationsApi(deps={}) {
       }
       const organizationMatch=path.match(/^\/api\/organizations\/([A-Za-z0-9_-]{8,100})$/);
       if(organizationMatch&&req.method==='GET'){
+        if(!store?.getOrganization){send(res,503,{code:'organizations_unavailable'});return true;}
         const organization=await store.getOrganization(organizationMatch[1],user.username);
         send(res,organization?200:404,organization||{code:'organization_not_found'});return true;
       }
