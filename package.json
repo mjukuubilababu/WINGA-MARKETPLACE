@@ -80,7 +80,8 @@
     "worker:video": "node backend/video-background-worker.js",
     "worker:video:once": "node backend/video-background-worker.js --once",
     "verify:database-tls": "node scripts/verify-database-tls.js",
-    "verify:conversation-retention": "node scripts/verify-conversation-retention.js"
+    "verify:conversation-retention": "node scripts/verify-conversation-retention.js",
+    "test:enterprise-organizations": "node --test tests/enterprise-organizations-v2.test.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",

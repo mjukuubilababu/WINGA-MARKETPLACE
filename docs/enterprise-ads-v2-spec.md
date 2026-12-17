@@ -192,7 +192,25 @@ Phase 4: Add billing verification, budget enforcement and audit controls.
 Phase 5: Add privacy-safe aggregate reporting and demand-informed targeting.
 Phase 6: Roll out behind feature flags to a small internal cohort; monitor errors, serving eligibility and seller regressions before wider release.
 
-## 10. Release gates
+## 10. Phase 1 implementation status (2026-12-17)
+
+Implemented on the feature branch:
+- Additive PostgreSQL tables for organizations, memberships, verification submissions and organization brands.
+- Store wiring into the existing PostgreSQL store.
+- Authenticated organization create/list/detail API routes.
+- Organization member invitation, invitee acceptance and membership revocation/activation routes.
+- Platform-admin-only verification review queue and approve/reject store/API operations.
+- Focused unit tests and an npm test command.
+
+Not yet implemented:
+- Private document upload and object metadata verification. Therefore verification submission is deliberately not exposed as a public API route yet; callers must not be allowed to invent a private object key or claim a document hash.
+- End-to-end PostgreSQL migration tests and runtime test execution.
+- Enterprise-owned ad accounts and product-independent campaigns (Phases 2 and 3).
+- Production deployment or rollout.
+
+The feature branch is not production-ready. Merge remains gated on CI, PostgreSQL migration tests, security review and completion of the private document upload flow.
+
+## 11. Release gates
 
 Do not call Enterprise Ads production-ready until:
 - migration has been tested on a copy of existing data;
@@ -203,7 +221,7 @@ Do not call Enterprise Ads production-ready until:
 - rollback/disable procedure is documented;
 - privacy review and operational monitoring are complete.
 
-## 11. Explicit non-goals for the first release
+## 12. Explicit non-goals for the first release
 
 - Real-time bidding or auction infrastructure.
 - Complex lookalike audiences.

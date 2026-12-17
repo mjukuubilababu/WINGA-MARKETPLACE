@@ -4,6 +4,7 @@ const { runSchemaMigrations } = require("./migrations");
 const { persistIntelligenceEvent, pruneIntelligenceScoreState } = require("./intelligence-score-store");
 const { normalizeProductMediaItems } = require("./product-media");
 const { createAdsStore } = require("./ads-store");
+const { createOrganizationStore } = require("./organization-store");
 const { createConversationOffersStore } = require("./conversation-offers-store");
 const { createConversationAvailabilityStore } = require("./conversation-availability-store");
 const { createMessagePagesStore } = require("./message-pages");
@@ -9857,6 +9858,7 @@ function createPostgresStore({ databaseUrl, ssl = false, queryClient = null, rea
     stringifyJson,
     toISOString
   });
+  const organizationStore = createOrganizationStore({ query, withTransaction, toISOString });
   const conversationOffersStore = createConversationOffersStore({
     query,
     withTransaction,
@@ -10049,6 +10051,7 @@ function createPostgresStore({ databaseUrl, ssl = false, queryClient = null, rea
     pruneStaleVideoWorkerHeartbeats,
     applyVideoUploadWebhook,
     ...adsStore,
+    ...organizationStore,
     ...conversationOffersStore,
     ...conversationAvailabilityStore,
     ...createMessagePagesStore({ query }),

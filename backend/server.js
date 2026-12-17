@@ -36,6 +36,7 @@ const {
 } = require("./video-safety");
 const { getOrSetCache, deleteCachePrefix, closeCache } = require("./cache");
 const { createAdsApi } = require("./ads-api");
+const { createOrganizationsApi } = require("./organizations-api");
 const { createGrowthApi } = require('./growth-api');
 const { createConversationOffersApi } = require("./conversation-offers-api");
 const { createConversationAvailabilityApi } = require("./conversation-availability-api");
@@ -8102,6 +8103,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    if (url.pathname.startsWith("/api/organizations") || url.pathname.startsWith("/api/admin/organizations")) {
+      const organizationsApi = createOrganizationsApi({
+        collectBody, sendJson,
+        findSession: token => findSession(store, token), readAuthToken,
+        ensureMarketplaceUser: (session, targetRes) => ensureMarketplaceUser(store, session, targetRes),
+        isAdminSession, denyJson, getPostgresStore: () => postgresStore,
+        clientIpForRequest: getClientIp
+      });
+      if (await organizationsApi.handle(req, res, url)) return;
+    }
     if (url.pathname.startsWith('/api/growth/') || url.pathname.startsWith('/api/admin/growth/')) {
       const growthApi = createGrowthApi({ collectBody, sendJson,
         findSession: token => findSession(store, token), readAuthToken,
