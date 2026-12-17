@@ -97,6 +97,42 @@ function createOrganizationStore({ query, withTransaction, toISOString }) {
     });
   }
 
-  return { createOrganization,listOrganizations,getOrganization,addOrganizationMember,setOrganizationMemberStatus,submitOrganizationVerification };
+
+  async function acceptOrganizationInvitation(organizationId, username) {
+    const result=await query(`UPDATE organization_members SET membership_status='ACTIVE',updated_at=NOW(),
+      row_version=row_version+1 WHERE organization_id=$1 AND username=$2 AND membership_status='INVITED'
+      RETURNING organization_id AS "organizationId",username,role,membership_status AS "membershipStatus"`,
+    [organizationId,username]);
+    return result.rowCount?{accepted:true,member:result.rows[0]}:{accepted:false,code:'invitation_not_found'};
+  }
+
+  async function readOrganizationVerificationQueue(limit = 50) {
+    const safeLimit=Math.max(1,Math.min(Number(limit)||50,100));
+    const result=await query(`SELECT v.id,v.organization_id AS "organizationId",o.legal_name AS "legalName",
+      o.display_name AS "displayName",v.submitted_by AS "submittedBy",v.document_type AS "documentType",
+      v.status,v.submitted_at AS "submittedAt"
+      FROM organization_verifications v JOIN organizations o ON o.id=v.organization_id
+      WHERE v.status='PENDING' ORDER BY v.submitted_at ASC,v.id ASC LIMIT $1`,[safeLimit]);
+    return (result.rows||[]).map(row=>({...row,submittedAt:toISOString(row.submittedAt)}));
+  }
+
+  async function reviewOrganizationVerification(input = {}) {
+    if(!['APPROVED','REJECTED'].includes(input.status))return {reviewed:false,code:'invalid_status'};
+    return withTransaction(async client=>{
+      const record=await client.query(`SELECT id,organization_id,status FROM organization_verifications
+        WHERE id=$1 FOR UPDATE`,[input.verificationId]);
+      if(!record.rowCount)return {reviewed:false,code:'verification_not_found'};
+      if(record.rows[0].status!=='PENDING')return {reviewed:false,code:'verification_already_reviewed'};
+      await client.query(`UPDATE organization_verifications SET status=$2,reviewer_username=$3,
+        review_reason_code=$4,reviewed_at=NOW() WHERE id=$1`,
+      [input.verificationId,input.status,input.reviewerUsername,input.reasonCode||'']);
+      await client.query(`UPDATE organizations SET verification_status=$2,updated_at=NOW(),
+        row_version=row_version+1 WHERE id=$1`,
+      [record.rows[0].organization_id,input.status==='APPROVED'?'VERIFIED':'REJECTED']);
+      return {reviewed:true,verificationId:input.verificationId,status:input.status};
+    });
+  }
+
+  return { createOrganization,listOrganizations,getOrganization,addOrganizationMember,setOrganizationMemberStatus,submitOrganizationVerification,acceptOrganizationInvitation,readOrganizationVerificationQueue,reviewOrganizationVerification };
 }
 module.exports={createOrganizationStore};
