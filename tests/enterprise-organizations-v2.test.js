@@ -71,7 +71,7 @@ test('Organizations API rejects unauthenticated access before reading request bo
   const { createOrganizationsApi } = require('../backend/organizations-api');
   let bodyReads=0;
   const api=createOrganizationsApi({collectBody:async()=>{bodyReads++;return {};},sendJson:(res,status,body)=>{res.status=status;res.body=body;},
-    findSession:()=>null,readAuthToken:()=>'',ensureMarketplaceUser:()=>null,getPostgresStore:()=>({})});
+    findSession:()=>null,readAuthToken:()=>'',ensureMarketplaceUser:(session,res)=>{res.status=401;return null;},getPostgresStore:()=>({})});
   const res={};
   await api.handle({method:'GET'},res,new URL('https://winga.test/api/organizations'));
   assert.equal(res.status,401);
